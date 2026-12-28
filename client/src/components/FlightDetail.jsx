@@ -8,83 +8,163 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
+  Plane,
 } from 'lucide-react';
+import AirlineBadge from './AirlineBadge.jsx';
+import StatusBadge from './StatusBadge.jsx';
+import FlightMap from './FlightMap.jsx';
 import {
   formatIstTime,
   formatIstShortDate,
   formatClockIst,
+  formatDuration,
   getStatusTheme,
 } from '../utils/formatTime.js';
 
-function SideCard({ title, icon: Icon, side, isArrival }) {
-  const scheduled = formatIstTime(side?.scheduledUtc);
-  const updatedIso = side?.actualUtc || side?.estimatedUtc;
-  const updatedLabel = side?.actualUtc ? 'Actual' : 'Estimated';
-  const updatedTime = formatIstTime(updatedIso);
-  const hasChange = updatedIso && side?.scheduledUtc && updatedTime !== scheduled;
-  const dateLabel = formatIstShortDate(side?.scheduledUtc);
+function FlightTimeline({ flight }) {
+  const isCancelled = flight.status === 'Cancelled';
+  const steps = ['Scheduled', 'Boarding', 'Departed', 'In Air', 'Landed'];
+
+  let currentStep = 0;
+  if (flight.status === 'Boarding') currentStep = 1;
+  else if (flight.status === 'Departed') currentStep = 2;
+  else if (flight.status === 'In Air') currentStep = 3;
+  else if (flight.status === 'Landed') currentStep = 4;
+
+  const progressPct =
+    flight.progressPercent !== null
+      ? Math.max(0, Math.min(100, flight.progressPercent))
+      : isCancelled
+      ? 0
+      : Math.round((currentStep / (steps.length - 1)) * 100);
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-          <Icon className="h-4 w-4 text-indigo-600" />
-          <span>{title}</span>
-        </div>
-        {dateLabel && (
-          <span className="text-xs font-medium text-slate-400">{dateLabel}</span>
+    <section className="glass-panel rounded-2xl p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-[#F5F7FF]">Flight Progress &amp; Timeline</h2>
+        {flight.durationMinutes && (
+          <span className="font-mono-code text-xs text-[#A7B3C8]">
+            Scheduled Duration: {formatDuration(flight.durationMinutes)}
+          </span>
         )}
       </div>
 
-      <div className="mb-3">
-        <div className="text-lg font-bold text-slate-900">
-          {side?.city || 'Unknown'}{' '}
-          <span className="text-indigo-600">({side?.iata || '—'})</span>
+      {isCancelled ? (
+        <div className="rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 p-3.5 text-xs text-[#FCA5A5]">
+          This flight has been marked as <strong>Cancelled</strong> by the airline/airport feed.
         </div>
-        <div className="text-xs text-slate-500">{side?.airportName}</div>
+      ) : (
+        <div className="space-y-4">
+          <div className="relative h-2 w-full overflow-hidden rounded-full bg-[#080D1A]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#22C55E] transition-all duration-500"
+              style={{ width: `${Math.max(progressPct, 6)}%` }}
+            />
+          </div>
+
+          <div className="grid grid-cols-5 gap-1 text-center">
+            {steps.map((label, idx) => {
+              const reached = idx <= currentStep;
+              const isCurrent = idx === currentStep;
+              return (
+                <div key={label} className="flex flex-col items-center gap-1">
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full border ${
+                      isCurrent
+                        ? 'border-[#38BDF8] bg-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.8)]'
+                        : reached
+                        ? 'border-[#22C55E] bg-[#22C55E]'
+                        : 'border-slate-600 bg-[#080D1A]'
+                    }`}
+                  />
+                  <span
+                    className={`text-[10px] font-semibold sm:text-xs ${
+                      isCurrent
+                        ? 'text-[#38BDF8]'
+                        : reached
+                        ? 'text-[#F5F7FF]'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AirportSideCard({ title, icon: Icon, side, isArrival, accentClass }) {
+  const scheduled = formatIstTime(side?.scheduledUtc);
+  const estimated = side?.estimatedUtc ? formatIstTime(side.estimatedUtc) : null;
+  const actual = side?.actualUtc ? formatIstTime(side.actualUtc) : null;
+  const dateLabel = formatIstShortDate(side?.scheduledUtc, true);
+
+  return (
+    <div className="glass-panel rounded-2xl p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${accentClass}`}>
+          <Icon className="h-4 w-4" />
+          <span>{title}</span>
+        </div>
+        {dateLabel && (
+          <span className="font-mono-code text-xs text-[#A7B3C8]">{dateLabel}</span>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+      <div className="mb-4">
+        <div className="text-lg font-bold text-[#F5F7FF]">
+          {side?.city || 'Unknown'}{' '}
+          <span className="font-mono-code text-[#38BDF8]">({side?.iata || '—'})</span>
+        </div>
+        <div className="text-xs text-[#A7B3C8]">
+          {side?.airportName}
+          {side?.icao ? ` • ICAO ${side.icao}` : ''}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-[#080D1A]/80 p-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase text-slate-400">
-            Scheduled
-          </div>
-          <div
-            className={`text-base font-bold ${
-              hasChange ? 'text-slate-400 line-through' : 'text-slate-900'
-            }`}
-          >
+          <div className="text-[10px] font-semibold uppercase text-[#A7B3C8]">Scheduled</div>
+          <div className="mt-0.5 font-mono-code text-sm font-bold text-[#F5F7FF]">
             {scheduled}
           </div>
         </div>
-
         <div>
-          <div className="text-[11px] font-semibold uppercase text-slate-400">
-            {updatedLabel}
-          </div>
+          <div className="text-[10px] font-semibold uppercase text-[#A7B3C8]">Estimated</div>
           <div
-            className={`text-base font-bold ${
-              hasChange ? 'text-amber-700' : 'text-slate-900'
+            className={`mt-0.5 font-mono-code text-sm font-bold ${
+              estimated && estimated !== scheduled ? 'text-[#F59E0B]' : 'text-[#A7B3C8]'
             }`}
           >
-            {updatedTime}
+            {estimated || '—'}
+          </div>
+        </div>
+        <div>
+          <div className="text-[10px] font-semibold uppercase text-[#A7B3C8]">Actual</div>
+          <div className="mt-0.5 font-mono-code text-sm font-bold text-[#22C55E]">
+            {actual || '—'}
           </div>
         </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg border border-slate-100 px-3 py-2">
-          <span className="text-slate-400">Terminal: </span>
-          <span className="font-bold text-slate-800">{side?.terminal || 'TBA'}</span>
+        <div className="rounded-xl border border-slate-800/80 bg-[#0D1628] px-3 py-2">
+          <span className="text-[#A7B3C8]">Terminal: </span>
+          <strong className="font-mono-code text-[#F5F7FF]">{side?.terminal || 'TBA'}</strong>
         </div>
-        <div className="rounded-lg border border-slate-100 px-3 py-2">
-          <span className="text-slate-400">Gate: </span>
-          <span className="font-bold text-slate-800">{side?.gate || 'TBA'}</span>
+        <div className="rounded-xl border border-slate-800/80 bg-[#0D1628] px-3 py-2">
+          <span className="text-[#A7B3C8]">Gate: </span>
+          <strong className="font-mono-code text-[#F5F7FF]">{side?.gate || 'TBA'}</strong>
         </div>
         {isArrival && side?.baggageBelt && (
-          <div className="col-span-2 rounded-lg border border-slate-100 px-3 py-2">
-            <span className="text-slate-400">Baggage Belt: </span>
-            <span className="font-bold text-slate-800">{side.baggageBelt}</span>
+          <div className="col-span-2 rounded-xl border border-slate-800/80 bg-[#0D1628] px-3 py-2">
+            <span className="text-[#A7B3C8]">Baggage Belt: </span>
+            <strong className="font-mono-code text-[#F5F7FF]">{side.baggageBelt}</strong>
           </div>
         )}
       </div>
@@ -106,15 +186,23 @@ export default function FlightDetail({
   if (!flight) return null;
 
   const theme = getStatusTheme(flight.status);
+  const aircraftFields = [
+    { label: 'Model', value: flight.aircraft?.model },
+    { label: 'ICAO Type', value: flight.aircraft?.icao },
+    { label: 'Registration', value: flight.aircraft?.registration },
+    { label: 'Manufacturer', value: flight.aircraft?.manufacturer },
+    { label: 'Built / Age', value: flight.aircraft?.built ? `${flight.aircraft.built}${flight.aircraft?.age ? ` (${flight.aircraft.age}y)` : ''}` : null },
+    { label: 'ICAO24 Hex', value: flight.aircraft?.hex },
+  ].filter((item) => item.value);
 
   return (
     <div className="space-y-4">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 sm:text-sm"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#111D32] px-3.5 py-2 text-xs font-semibold text-[#F5F7FF] transition hover:border-[#38BDF8]/50 hover:text-[#38BDF8] sm:text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
@@ -125,19 +213,19 @@ export default function FlightDetail({
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-60 sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#111D32] px-3.5 py-2 text-xs font-semibold text-[#F5F7FF] transition hover:border-[#38BDF8]/50 hover:text-[#38BDF8] disabled:opacity-60 sm:text-sm"
           >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-indigo-600' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#38BDF8]' : ''}`} />
             <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onToggleSave(flight)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold shadow-xs transition sm:text-sm ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
               isSaved
-                ? 'bg-indigo-600 text-white hover:bg-indigo-700'
-                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'bg-[#38BDF8] text-[#080D1A]'
+                : 'border border-slate-700/80 bg-[#111D32] text-[#F5F7FF] hover:border-[#38BDF8]/50'
             }`}
           >
             <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
@@ -146,98 +234,138 @@ export default function FlightDetail({
         </div>
       </div>
 
-      {/* Status Hero Banner */}
-      <section className={`rounded-2xl border p-4 sm:p-5 ${theme.banner}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider opacity-75">
-              {flight.airline?.name}
+      {/* Hero Status Banner */}
+      <section className={`rounded-2xl border p-5 shadow-xl ${theme.banner}`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <AirlineBadge iata={flight.airline?.iata} name={flight.airline?.name} size="lg" />
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[#A7B3C8]">
+                {flight.airline?.name}
+              </div>
+              <h1 className="font-mono-code text-2xl font-extrabold tracking-tight text-[#F5F7FF] sm:text-3xl">
+                {flight.flightNumber}
+              </h1>
+              <p className="mt-0.5 text-sm font-semibold text-[#F5F7FF]">
+                {flight.departure?.city} ({flight.departure?.iata || '—'}) →{' '}
+                {flight.arrival?.city} ({flight.arrival?.iata || '—'})
+              </p>
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {flight.flightNumber}
-            </h1>
-            <p className="mt-0.5 text-sm font-semibold opacity-90">
-              {flight.departure?.city} ({flight.departure?.iata || '—'}) →{' '}
-              {flight.arrival?.city} ({flight.arrival?.iata || '—'})
-            </p>
           </div>
 
-          <div className="text-right">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold ${theme.badge}`}
-            >
-              <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
-              {flight.status}
-            </span>
-            {flight.status === 'Delayed' && flight.delayMinutes > 0 && (
-              <div className="mt-1.5 text-xs font-bold">
+          <div className="flex flex-col items-end">
+            <StatusBadge status={flight.status} delayMinutes={flight.delayMinutes} size="lg" />
+            {flight.delayMinutes >= 5 && flight.status !== 'Cancelled' && (
+              <span className="mt-1.5 text-xs font-semibold text-[#F59E0B]">
                 Delayed by {flight.delayMinutes} min
-              </div>
+              </span>
             )}
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/10 pt-3 text-xs opacity-80">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-[#A7B3C8]">
           <div className="flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" />
+            <Clock className="h-3.5 w-3.5 text-[#38BDF8]" />
             <span>
               Auto-refreshes every 2 min
-              {lastUpdated ? ` • Updated ${formatClockIst(lastUpdated)}` : ''}
+              {lastUpdated ? ` • Last checked ${formatClockIst(lastUpdated)}` : ''}
             </span>
           </div>
-          {flight.aircraft?.model && (
+          {flight.codeshare?.flightIata && (
             <span>
-              Aircraft: <strong>{flight.aircraft.model}</strong>
-              {flight.aircraft.registration ? ` (${flight.aircraft.registration})` : ''}
+              Codeshare: <strong className="font-mono-code text-[#F5F7FF]">{flight.codeshare.flightIata}</strong>
             </span>
           )}
         </div>
       </section>
 
-      {/* Departure & Arrival Details */}
+      {/* Visual Flight Timeline */}
+      <FlightTimeline flight={flight} />
+
+      {/* Interactive Leaflet Map */}
+      <FlightMap flight={flight} heightClass="h-72 sm:h-80" />
+
+      {/* Departure & Arrival Airport Details */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <SideCard title="Departure" icon={PlaneTakeoff} side={flight.departure} />
-        <SideCard title="Arrival" icon={PlaneLanding} side={flight.arrival} isArrival />
+        <AirportSideCard
+          title="Departure"
+          icon={PlaneTakeoff}
+          side={flight.departure}
+          accentClass="text-[#38BDF8]"
+        />
+        <AirportSideCard
+          title="Arrival"
+          icon={PlaneLanding}
+          side={flight.arrival}
+          isArrival
+          accentClass="text-[#22C55E]"
+        />
       </div>
 
+      {/* Aircraft Details Card */}
+      <section className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <Plane className="h-4 w-4 text-[#38BDF8]" />
+          <h2 className="text-sm font-bold text-[#F5F7FF]">Aircraft Information</h2>
+        </div>
+
+        {aircraftFields.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {aircraftFields.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-slate-800 bg-[#080D1A]/80 px-3 py-2.5"
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#A7B3C8]">
+                  {item.label}
+                </div>
+                <div className="mt-0.5 font-mono-code text-xs font-bold text-[#F5F7FF] sm:text-sm">
+                  {item.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#A7B3C8]">
+            Aircraft metadata (type, tail registration) has not been published for this flight yet.
+          </p>
+        )}
+      </section>
+
       {/* Inbound Aircraft Check */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">
-            Inbound Aircraft Check
-          </h2>
-          <span className="text-[11px] font-medium text-slate-400">
-            Where is this plane coming from?
-          </span>
+      <section className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="mb-2.5 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#F5F7FF]">Inbound Aircraft Check</h2>
+          <span className="text-[11px] text-[#A7B3C8]">Incoming aircraft leg</span>
         </div>
 
         {inboundLoading ? (
-          <p className="text-xs text-slate-500">Checking previous leg for this aircraft...</p>
+          <p className="text-xs text-[#A7B3C8]">Checking active inbound flight for this tail number...</p>
         ) : inbound?.available && inbound.previousFlight ? (
           <div
             className={`rounded-xl border p-3.5 ${
               inbound.previousFlight.isLate
-                ? 'border-amber-200 bg-amber-50 text-amber-900'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                ? 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FDE68A]'
+                : 'border-[#22C55E]/35 bg-[#22C55E]/10 text-[#BBF7D0]'
             }`}
           >
             <div className="flex items-start gap-2.5">
               {inbound.previousFlight.isLate ? (
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#F59E0B]" />
               ) : (
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#22C55E]" />
               )}
               <div className="space-y-1 text-xs sm:text-sm">
-                <div className="font-bold">
-                  Incoming flight {inbound.previousFlight.flightNumber} from{' '}
+                <div className="font-bold text-[#F5F7FF]">
+                  Incoming {inbound.previousFlight.flightNumber} from{' '}
                   {inbound.previousFlight.fromCity} ({inbound.previousFlight.fromIata || '—'})
                 </div>
                 <p>
                   {inbound.previousFlight.isLate
                     ? `Arriving late by ${inbound.previousFlight.delayMinutes} min (expected ${formatIstTime(
                         inbound.previousFlight.latestArrivalUtc
-                      )}). Delays often ripple into your departure.`
-                    : `Operating on time (expected ${formatIstTime(
+                      )}).`
+                    : `Operating on schedule (expected ${formatIstTime(
                         inbound.previousFlight.latestArrivalUtc
                       )}).`}
                 </p>
@@ -245,15 +373,13 @@ export default function FlightDetail({
             </div>
           </div>
         ) : (
-          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-[#080D1A]/75 p-3.5 text-xs text-[#A7B3C8]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
             <div>
-              <p className="font-medium text-slate-700">
-                Inbound aircraft leg unavailable right now
-              </p>
-              <p className="mt-0.5 text-slate-500">
+              <p className="font-semibold text-[#F5F7FF]">Inbound aircraft leg unavailable</p>
+              <p className="mt-0.5">
                 {inbound?.reason ||
-                  'The airline has not published an active inbound leg for this aircraft yet.'}
+                  'No active airborne inbound leg reported for this aircraft right now.'}
               </p>
             </div>
           </div>

@@ -8,9 +8,11 @@ export default function MyFlightsPage({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-bold text-slate-900">My Flights</h1>
-        <p className="text-xs text-slate-500">
-          Saved on this device. Tap any flight to check its live status in IST.
+        <h1 className="font-display text-xl font-bold text-[#F5F7FF] sm:text-2xl">
+          Saved Flights
+        </h1>
+        <p className="mt-0.5 text-xs text-[#A7B3C8] sm:text-sm">
+          Stored locally in your browser. Click any flight to check its live status.
         </p>
       </div>
 

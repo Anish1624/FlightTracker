@@ -1,9 +1,22 @@
 // Sample Indian flights formatted in AirLabs v9 response shape.
-// Used ONLY when DEMO_MODE=true in server/.env so you can test any Indian route
-// or sample flight number locally before adding an AirLabs API key.
+// Used ONLY when DEMO_MODE=true in server/.env.
 
 function makeUtcFields(dateStr, istHhMm) {
   const ms = Date.parse(`${dateStr}T${istHhMm}:00+05:30`);
+  const d = new Date(ms);
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const min = String(d.getUTCMinutes()).padStart(2, '0');
+  return {
+    utc: `${yyyy}-${mm}-${dd} ${hh}:${min}`,
+    ts: Math.floor(ms / 1000),
+  };
+}
+
+function makeOffsetFields(offsetMinutes) {
+  const ms = Date.now() + offsetMinutes * 60000;
   const d = new Date(ms);
   const yyyy = d.getUTCFullYear();
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
@@ -65,6 +78,7 @@ export function getDemoFlights(dateStr) {
       arr_time_ts: f1Arr.ts,
       arr_estimated_utc: f1ArrEst.utc,
       arr_estimated_ts: f1ArrEst.ts,
+      duration: 135,
       reg_number: 'VT-IJU',
       aircraft_icao: 'A20N',
     },
@@ -84,6 +98,7 @@ export function getDemoFlights(dateStr) {
       arr_terminal: 'T2',
       arr_time_utc: f2Arr.utc,
       arr_time_ts: f2Arr.ts,
+      duration: 135,
       reg_number: 'VT-TNK',
       aircraft_icao: 'A321',
     },
@@ -92,7 +107,7 @@ export function getDemoFlights(dateStr) {
       flight_number: '1120',
       airline_iata: 'QP',
       airline_name: 'Akasa Air',
-      status: 'active',
+      status: 'en-route',
       delayed: 12,
       dep_delayed: 12,
       dep_iata: 'DEL',
@@ -109,8 +124,16 @@ export function getDemoFlights(dateStr) {
       arr_time_ts: f3Arr.ts,
       arr_estimated_utc: f3ArrEst.utc,
       arr_estimated_ts: f3ArrEst.ts,
+      duration: 135,
       reg_number: 'VT-YAA',
       aircraft_icao: 'B38M',
+      lat: 23.82,
+      lng: 74.91,
+      alt: 10668,
+      speed: 830,
+      dir: 204,
+      percent: 54,
+      eta: 62,
     },
     {
       flight_iata: 'SG8169',
@@ -126,6 +149,7 @@ export function getDemoFlights(dateStr) {
       arr_terminal: 'T2',
       arr_time_utc: f4Arr.utc,
       arr_time_ts: f4Arr.ts,
+      duration: 135,
       reg_number: null,
       aircraft_icao: 'B738',
     },
@@ -151,6 +175,7 @@ export function getDemoFlights(dateStr) {
       arr_time_ts: f5Arr.ts,
       arr_actual_utc: f5ArrAct.utc,
       arr_actual_ts: f5ArrAct.ts,
+      duration: 105,
       reg_number: 'VT-IZD',
       aircraft_icao: 'A320',
     },
@@ -170,16 +195,13 @@ export function getDemoFlights(dateStr) {
       arr_terminal: 'T2',
       arr_time_utc: f6Arr.utc,
       arr_time_ts: f6Arr.ts,
+      duration: 170,
       reg_number: 'VT-RTU',
       aircraft_icao: 'A20N',
     },
   ];
 }
 
-/**
- * Generate realistic sample flights for any Indian airport pair in Demo Mode
- * so exploring any route (e.g. HYD -> BLR, MAA -> DEL) works smoothly.
- */
 export function getDemoFlightsForRoute(fromIata, toIata, dateStr) {
   const exact = getDemoFlights(dateStr).filter(
     (f) => f.dep_iata === fromIata && f.arr_iata === toIata
@@ -188,12 +210,10 @@ export function getDemoFlightsForRoute(fromIata, toIata, dateStr) {
 
   const t1Dep = makeUtcFields(dateStr, '09:20');
   const t1Arr = makeUtcFields(dateStr, '11:25');
-
   const t2Dep = makeUtcFields(dateStr, '15:40');
   const t2DepEst = makeUtcFields(dateStr, '16:05');
   const t2Arr = makeUtcFields(dateStr, '17:50');
   const t2ArrEst = makeUtcFields(dateStr, '18:15');
-
   const t3Dep = makeUtcFields(dateStr, '20:10');
   const t3Arr = makeUtcFields(dateStr, '22:15');
 
@@ -214,6 +234,7 @@ export function getDemoFlightsForRoute(fromIata, toIata, dateStr) {
       arr_terminal: 'T1',
       arr_time_utc: t1Arr.utc,
       arr_time_ts: t1Arr.ts,
+      duration: 125,
       reg_number: 'VT-IVB',
       aircraft_icao: 'A20N',
     },
@@ -239,6 +260,7 @@ export function getDemoFlightsForRoute(fromIata, toIata, dateStr) {
       arr_time_ts: t2Arr.ts,
       arr_estimated_utc: t2ArrEst.utc,
       arr_estimated_ts: t2ArrEst.ts,
+      duration: 130,
       reg_number: 'VT-IJU',
       aircraft_icao: 'A321',
     },
@@ -257,10 +279,61 @@ export function getDemoFlightsForRoute(fromIata, toIata, dateStr) {
       arr_terminal: 'T1',
       arr_time_utc: t3Arr.utc,
       arr_time_ts: t3Arr.ts,
+      duration: 125,
       reg_number: null,
       aircraft_icao: 'B38M',
     },
   ];
+}
+
+export function getDemoAirportBoard(airportIata, type) {
+  const peers = ['DEL', 'BOM', 'BLR', 'MAA', 'CCU', 'GOX'].filter((c) => c !== airportIata);
+  const specs = [
+    { num: '6E401', airline: '6E', offset: -20, status: 'landed', delay: 0, gate: '12', term: 'T1' },
+    { num: 'AI840', airline: 'AI', offset: 25, status: 'boarding', delay: 0, gate: '24', term: 'T2' },
+    { num: 'QP1205', airline: 'QP', offset: 45, status: 'active', delay: 0, gate: '06', term: 'T1' },
+    { num: '6E6112', airline: '6E', offset: 95, status: 'scheduled', delay: 25, gate: '15', term: 'T1' },
+    { num: 'SG472', airline: 'SG', offset: 150, status: 'cancelled', delay: 0, gate: null, term: 'T1' },
+    { num: 'AI519', airline: 'AI', offset: 260, status: 'scheduled', delay: 0, gate: '19', term: 'T2' },
+    { num: 'UK874', airline: 'UK', offset: 420, status: 'scheduled', delay: 15, gate: '22', term: 'T2' },
+    { num: 'EK527', airline: 'EK', offset: 780, status: 'scheduled', delay: 0, gate: '03', term: 'T3' },
+  ];
+
+  return specs.map((s, idx) => {
+    const peer = peers[idx % peers.length];
+    const depIata = type === 'departures' ? airportIata : peer;
+    const arrIata = type === 'departures' ? peer : airportIata;
+    const mainTime = makeOffsetFields(s.offset);
+    const otherTime = makeOffsetFields(type === 'departures' ? s.offset + 125 : s.offset - 125);
+    const estTime = s.delay > 0 ? makeOffsetFields(s.offset + s.delay) : null;
+
+    return {
+      flight_iata: s.num,
+      flight_number: s.num.slice(2),
+      airline_iata: s.airline,
+      status: s.status,
+      delayed: s.delay,
+      dep_delayed: s.delay,
+      arr_delayed: s.delay,
+      dep_iata: depIata,
+      dep_terminal: s.term,
+      dep_gate: type === 'departures' ? s.gate : null,
+      dep_time_utc: type === 'departures' ? mainTime.utc : otherTime.utc,
+      dep_time_ts: type === 'departures' ? mainTime.ts : otherTime.ts,
+      dep_estimated_utc: type === 'departures' && estTime ? estTime.utc : undefined,
+      dep_estimated_ts: type === 'departures' && estTime ? estTime.ts : undefined,
+      dep_actual_utc: s.status === 'active' || s.status === 'landed' ? mainTime.utc : undefined,
+      arr_iata: arrIata,
+      arr_terminal: s.term,
+      arr_gate: type === 'arrivals' ? s.gate : null,
+      arr_time_utc: type === 'arrivals' ? mainTime.utc : otherTime.utc,
+      arr_time_ts: type === 'arrivals' ? mainTime.ts : otherTime.ts,
+      arr_estimated_utc: type === 'arrivals' && estTime ? estTime.utc : undefined,
+      arr_estimated_ts: type === 'arrivals' && estTime ? estTime.ts : undefined,
+      arr_actual_utc: s.status === 'landed' ? mainTime.utc : undefined,
+      duration: 125,
+    };
+  });
 }
 
 export function getDemoInboundFlight(reg, airportIata, dateStr) {

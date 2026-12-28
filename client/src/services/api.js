@@ -1,11 +1,7 @@
-// Talks to our Express backend (/api/*) so the secret API key stays off the browser.
-// In local development, Vite proxies /api to http://127.0.0.1:5000.
-// In production (Vercel), set VITE_API_BASE_URL to your Render backend URL.
+// Talks to our Express backend (/api/*) so API keys stay strictly on the server.
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-// Share identical in-flight GET requests so React StrictMode dev mounts
-// or rapid double-clicks don't send duplicate requests to the server.
 const inFlightRequests = new Map();
 
 async function requestJson(path) {
@@ -18,20 +14,27 @@ async function requestJson(path) {
     try {
       response = await fetch(`${API_BASE}${path}`);
     } catch {
-      throw new Error(
-        'Unable to reach the server. Please check your internet connection and make sure the backend is running.'
+      const err = new Error(
+        'Unable to connect to the server. Please check your internet connection and verify the backend is running.'
       );
+      err.code = 'NETWORK_ERROR';
+      throw err;
     }
 
     let payload = null;
     try {
       payload = await response.json();
     } catch {
-      throw new Error('Received an unexpected response from the server.');
+      const err = new Error('Received an unexpected response from the server.');
+      err.code = 'UPSTREAM_ERROR';
+      throw err;
     }
 
     if (!response.ok) {
-      throw new Error(payload?.message || `Request failed (status ${response.status}).`);
+      const err = new Error(payload?.message || `Request failed (status ${response.status}).`);
+      err.code = payload?.error || 'API_ERROR';
+      err.status = response.status;
+      throw err;
     }
 
     return payload;
@@ -50,13 +53,33 @@ export function fetchHealth() {
 }
 
 export function fetchByFlightNumber(flight, date) {
-  const params = new URLSearchParams({ flight: flight.trim(), date });
+  const params = new URLSearchParams({ flight: flight.trim() });
+  if (date) params.set('date', date);
   return requestJson(`/api/flights/number?${params.toString()}`);
 }
 
 export function fetchByRoute(from, to, date) {
-  const params = new URLSearchParams({ from, to, date });
+  const params = new URLSearchParams({ from, to });
+  if (date) params.set('date', date);
   return requestJson(`/api/flights/route?${params.toString()}`);
+}
+
+export function fetchAirportInfo(code) {
+  return requestJson(`/api/airports/${encodeURIComponent(code.trim().toUpperCase())}`);
+}
+
+export function fetchAirportArrivals(code, hours = 6) {
+  const params = new URLSearchParams({ hours: String(hours) });
+  return requestJson(
+    `/api/airports/${encodeURIComponent(code.trim().toUpperCase())}/arrivals?${params.toString()}`
+  );
+}
+
+export function fetchAirportDepartures(code, hours = 6) {
+  const params = new URLSearchParams({ hours: String(hours) });
+  return requestJson(
+    `/api/airports/${encodeURIComponent(code.trim().toUpperCase())}/departures?${params.toString()}`
+  );
 }
 
 export function fetchInboundAircraft(reg, airport, date) {

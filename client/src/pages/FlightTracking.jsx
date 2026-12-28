@@ -3,7 +3,7 @@ import FlightDetail from '../components/FlightDetail.jsx';
 import { fetchByFlightNumber, fetchInboundAircraft } from '../services/api.js';
 import { getTodayIstDate } from '../utils/formatTime.js';
 
-const AUTO_REFRESH_MS = 2 * 60 * 1000; // 2 minutes
+const AUTO_REFRESH_MS = 2 * 60 * 1000;
 
 export default function FlightTracking({
   initialFlight,
@@ -18,7 +18,6 @@ export default function FlightTracking({
   const [refreshError, setRefreshError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(() => new Date());
 
-  // Prevent duplicate inbound API calls (e.g. React StrictMode double-mount)
   const lastInboundKeyRef = useRef('');
 
   const loadInbound = useCallback(async (targetFlight, force = false) => {
@@ -30,7 +29,7 @@ export default function FlightTracking({
     if (!reg) {
       setInbound({
         available: false,
-        reason: 'Airline has not published the aircraft tail number for this flight yet.',
+        reason: 'Airline has not published the aircraft tail number (reg_number) for this flight yet.',
       });
       return;
     }
@@ -55,7 +54,6 @@ export default function FlightTracking({
     }
   }, []);
 
-  // Sync and load inbound leg once when opening a flight
   useEffect(() => {
     setFlight(initialFlight);
     setLastUpdated(new Date());
@@ -86,7 +84,6 @@ export default function FlightTracking({
     }
   }, [flight, loadInbound]);
 
-  // Auto-refresh every 2 minutes while this page stays open
   useEffect(() => {
     const timer = setInterval(() => {
       refreshStatus();
@@ -97,7 +94,7 @@ export default function FlightTracking({
   return (
     <div className="space-y-3">
       {refreshError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <div className="rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-3.5 py-2.5 text-xs text-[#FDE68A]">
           {refreshError}
         </div>
       )}

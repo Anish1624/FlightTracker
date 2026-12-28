@@ -2,21 +2,31 @@ import { useState, useRef, useEffect } from 'react';
 import { MapPin, X } from 'lucide-react';
 import { AIRPORTS, filterAirports } from '../data/airports.js';
 
-/**
- * Find an exact airport if the user typed an IATA code ("DEL") or city name ("Delhi")
- * without clicking the dropdown.
- */
 function findExactAirport(text) {
   const q = String(text || '').trim().toLowerCase();
   if (!q) return null;
 
-  return (
+  const known =
     AIRPORTS.find((a) => a.iata.toLowerCase() === q) ||
     AIRPORTS.find((a) => a.city.toLowerCase() === q) ||
     AIRPORTS.find((a) => `${a.city} (${a.iata})`.toLowerCase() === q) ||
     AIRPORTS.find((a) => a.aliases.split(/\s+/).includes(q)) ||
-    null
-  );
+    null;
+
+  if (known) return known;
+
+  // Allow any valid 3-letter IATA code so global AirLabs airports are searchable
+  if (/^[a-z]{3}$/.test(q)) {
+    const code = q.toUpperCase();
+    return {
+      iata: code,
+      city: code,
+      country: '',
+      name: `${code} International / Regional Airport`,
+      aliases: '',
+    };
+  }
+  return null;
 }
 
 export default function AirportAutocomplete({
@@ -24,6 +34,7 @@ export default function AirportAutocomplete({
   placeholder,
   value,
   onSelect,
+  recentAirports = [],
 }) {
   const [query, setQuery] = useState(value ? `${value.city} (${value.iata})` : '');
   const [open, setOpen] = useState(false);
@@ -31,14 +42,15 @@ export default function AirportAutocomplete({
   const containerRef = useRef(null);
 
   useEffect(() => {
-    setQuery(value ? `${value.city} (${value.iata})` : '');
+    setQuery(value ? (value.city && value.city !== value.iata ? `${value.city} (${value.iata})` : value.iata) : '');
   }, [value]);
 
-  const matches = filterAirports(
-    value && query === `${value.city} (${value.iata})` ? '' : query
-  );
+  const isSelectedDisplay =
+    value &&
+    (query === `${value.city} (${value.iata})` || query === value.iata);
 
-  // Close dropdown and auto-resolve exact matches when clicking outside
+  const matches = filterAirports(isSelectedDisplay ? '' : query);
+
   useEffect(() => {
     function handleOutsideClick(e) {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
@@ -47,7 +59,6 @@ export default function AirportAutocomplete({
           const exact = findExactAirport(query);
           if (exact) {
             onSelect(exact);
-            setQuery(`${exact.city} (${exact.iata})`);
           }
         }
       }
@@ -62,10 +73,13 @@ export default function AirportAutocomplete({
     setOpen(true);
     setHighlightIndex(0);
 
-    // If user typed an exact 3-letter IATA code (like DEL), auto-select immediately
-    const exactCode = AIRPORTS.find((a) => a.iata.toLowerCase() === next.trim().toLowerCase());
+    const trimmed = next.trim();
+    const exactCode = AIRPORTS.find((a) => a.iata.toLowerCase() === trimmed.toLowerCase());
     if (exactCode) {
       onSelect(exactCode);
+    } else if (/^[A-Za-z]{3}$/.test(trimmed)) {
+      const code = trimmed.toUpperCase();
+      onSelect({ iata: code, city: code, country: '', name: `${code} Airport`, aliases: '' });
     } else if (value) {
       onSelect(null);
     }
@@ -73,7 +87,7 @@ export default function AirportAutocomplete({
 
   function handlePick(airport) {
     onSelect(airport);
-    setQuery(`${airport.city} (${airport.iata})`);
+    setQuery(airport.city && airport.city !== airport.iata ? `${airport.city} (${airport.iata})` : airport.iata);
     setOpen(false);
   }
 
@@ -106,23 +120,25 @@ export default function AirportAutocomplete({
   }
 
   function handleBlur() {
+    setOpen(false);
     if (!value && query.trim()) {
       const exact = findExactAirport(query);
       if (exact) {
         onSelect(exact);
-        setQuery(`${exact.city} (${exact.iata})`);
       }
     }
   }
 
+  const showRecent = open && !query.trim() && recentAirports.length > 0;
+
   return (
     <div ref={containerRef} className="relative">
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+      <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#A7B3C8]">
         {label}
       </label>
 
       <div className="relative flex items-center">
-        <MapPin className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+        <MapPin className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#38BDF8]/80" />
         <input
           type="text"
           value={query}
@@ -132,14 +148,14 @@ export default function AirportAutocomplete({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoComplete="off"
-          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-9 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          className="w-full rounded-xl border border-slate-700/70 bg-[#080D1A]/90 py-2.5 pl-10 pr-9 text-sm font-medium text-[#F5F7FF] placeholder:text-slate-500 transition focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/20"
         />
         {query && (
           <button
             type="button"
             onClick={handleClear}
             aria-label={`Clear ${label}`}
-            className="absolute right-2.5 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="absolute right-2.5 rounded-lg p-1 text-[#A7B3C8] transition hover:bg-slate-800 hover:text-[#F5F7FF]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -147,41 +163,96 @@ export default function AirportAutocomplete({
       </div>
 
       {open && (
-        <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+        <div className="absolute z-30 mt-1.5 max-h-68 w-full overflow-auto rounded-xl border border-slate-700/80 bg-[#0D1628] py-1.5 shadow-2xl">
+          {showRecent && (
+            <div className="border-b border-slate-800/80 px-3 pb-2 pt-1">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#A7B3C8]">
+                Recently Searched
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentAirports.map((code) => {
+                  const found = AIRPORTS.find((a) => a.iata === code) || {
+                    iata: code,
+                    city: code,
+                    name: `${code} Airport`,
+                  };
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handlePick(found);
+                      }}
+                      className="rounded-lg border border-slate-700/80 bg-[#111D32] px-2 py-1 font-mono-code text-xs font-semibold text-[#38BDF8] transition hover:border-[#38BDF8]/60"
+                    >
+                      {code}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {matches.length === 0 ? (
-            <li className="px-3 py-2.5 text-xs text-slate-500">
-              No matching airport found. Try a city name or 3-letter IATA code (e.g. DEL, BOM).
-            </li>
-          ) : (
-            matches.map((airport, idx) => (
-              <li key={airport.iata}>
+            <div className="px-3.5 py-2.5 text-xs text-[#A7B3C8]">
+              {/^[A-Za-z]{3}$/.test(query.trim()) ? (
                 <button
                   type="button"
                   onMouseDown={(e) => {
-                    // Use onMouseDown so picking runs before input onBlur
                     e.preventDefault();
-                    handlePick(airport);
+                    const code = query.trim().toUpperCase();
+                    handlePick({ iata: code, city: code, name: `${code} Airport` });
                   }}
-                  className={`flex w-full items-center justify-between px-3 py-2 text-left transition ${
-                    idx === highlightIndex ? 'bg-indigo-50' : 'hover:bg-indigo-50'
-                  }`}
+                  className="flex w-full items-center justify-between text-left text-[#F5F7FF]"
                 >
-                  <div className="min-w-0 pr-2">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      {airport.city}
-                    </div>
-                    <div className="truncate text-xs text-slate-500">
-                      {airport.name}
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
-                    {airport.iata}
+                  <span>Use airport code <strong className="text-[#38BDF8]">{query.trim().toUpperCase()}</strong></span>
+                  <span className="rounded bg-[#38BDF8]/15 px-2 py-0.5 font-mono-code text-xs font-bold text-[#38BDF8]">
+                    {query.trim().toUpperCase()}
                   </span>
                 </button>
-              </li>
-            ))
+              ) : (
+                'No matching airport in local list. Type a 3-letter IATA code (e.g. HYD, DEL, DXB).'
+              )}
+            </div>
+          ) : (
+            <ul>
+              {matches.map((airport, idx) => (
+                <li key={airport.iata}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handlePick(airport);
+                    }}
+                    className={`flex w-full items-center justify-between px-3.5 py-2 text-left transition ${
+                      idx === highlightIndex
+                        ? 'bg-[#38BDF8]/15 text-[#F5F7FF]'
+                        : 'hover:bg-[#111D32]'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate text-sm font-semibold text-[#F5F7FF]">
+                        {airport.city}
+                        {airport.country ? (
+                          <span className="ml-1.5 text-xs font-normal text-[#A7B3C8]">
+                            {airport.country}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="truncate text-xs text-[#A7B3C8]">
+                        {airport.name}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-md border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 font-mono-code text-xs font-bold text-[#38BDF8]">
+                      {airport.iata}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-        </ul>
+        </div>
       )}
     </div>
   );
