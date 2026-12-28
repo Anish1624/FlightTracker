@@ -1,0 +1,17 @@
+# Dependencies (installed by npm, never commit)
+node_modules/
+
+# Environment variables with secret API keys
+.env
+.env.local
+server/.env
+client/.env
+
+# Production build outputs
+client/dist/
+dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
