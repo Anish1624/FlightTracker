@@ -1,6 +1,6 @@
 # Flight Track India
 
-A mobile-first flight status web app for Indian travellers, inspired by *Where Is My Train*. Check live flight status, delays in **IST**, terminal/gate info, and inbound aircraft status from home before heading to the airport.
+A mobile-first flight status web app for Indian travellers, inspired by *Where Is My Train*. Check live flight status, delays in **IST**, terminal/gate info, and inbound aircraft status from home before heading to the airport....
 
 ---
 
